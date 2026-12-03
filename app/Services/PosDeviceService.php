@@ -53,7 +53,8 @@ class PosDeviceService
         private readonly BranchAlertService $alerts,
         private readonly PosSaleRepository $sales,
         private readonly ActivityLogService $activity,
-        private readonly RegisterApprovalService $approvals
+        private readonly RegisterApprovalService $approvals,
+        private readonly CashDrawerService $drawers
     ) {
     }
 
@@ -441,6 +442,13 @@ class PosDeviceService
             return ['success' => false, 'http' => 403, 'message' => 'Register is locked.'];
         }
 
+        // Every sale goes into the register's open cash drawer.
+        $drawer = $this->drawers->readyForSale($device);
+        if (!$drawer['success']) {
+            return $drawer;
+        }
+        $drawerSessionId = $drawer['session']->cash_drawer_session_id;
+
         $orderType = in_array($orderType, ['dine_in', 'take_out', 'delivery'], true) ? $orderType : 'dine_in';
 
         $staff = $this->repo->findStaff($device->active_staff_id);
@@ -520,10 +528,11 @@ class PosDeviceService
 
         $transaction = null;
         $servingChanges = []; // [serving, used before this sale], alerted on after commit
-        DB::transaction(function () use (&$transaction, &$servingChanges, $device, $branchId, $grandTotal, $transactionItemsData, $paymentMethod, $amountTendered, $userId, $referenceNumber, $discountType, $discountAmount, $orderType, $discountIdNumber, $savedImagePath) {
+        DB::transaction(function () use (&$transaction, &$servingChanges, $device, $drawerSessionId, $branchId, $grandTotal, $transactionItemsData, $paymentMethod, $amountTendered, $userId, $referenceNumber, $discountType, $discountAmount, $orderType, $discountIdNumber, $savedImagePath) {
             $transaction = $this->sales->createTransaction([
                 'branch_id' => $branchId,
                 'staff_id' => $device->active_staff_id,
+                'cash_drawer_session_id' => $drawerSessionId,
                 'total_amount' => $grandTotal,
                 'discount_type' => $discountType,
                 'discount_amount' => $discountAmount,
@@ -760,6 +769,16 @@ class PosDeviceService
             return ['success' => false, 'http' => 422, 'message' => $planned['message']];
         }
 
+        // Cash handed back comes out of the drawer open now.
+        $drawerSession = null;
+        if (CashDrawerService::paidInCash($transaction)) {
+            $drawer = $this->drawers->readyForSale($device);
+            if (!$drawer['success']) {
+                return $drawer;
+            }
+            $drawerSession = $drawer['session'];
+        }
+
         // An active manager at this branch or the cafe owner, with their PIN.
         $approval = $this->approvals->approve($device, $managerUuid, $pin, 'refunds');
         if (!$approval['success']) {
@@ -767,7 +786,7 @@ class PosDeviceService
         }
         $managerUser = $approval['user'];
 
-        $result = DB::transaction(function () use ($transaction, $device, $managerUser, $reason, $restock, $items) {
+        $result = DB::transaction(function () use ($transaction, $device, $managerUser, $reason, $restock, $items, $drawerSession) {
             $locked = $this->sales->lockForRefund($transaction);
             if (!in_array($locked->status, self::SETTLED_STATUSES, true)) {
                 return ['message' => "This transaction has already been {$locked->status}."];
@@ -821,6 +840,10 @@ class PosDeviceService
                 }
 
                 $this->sales->saveServing($serving);
+            }
+
+            if ($drawerSession) {
+                $this->drawers->recordRefund($drawerSession, $device, $locked, $plan['amount'], $managerUser, $reason);
             }
 
             return $plan;
@@ -948,13 +971,23 @@ class PosDeviceService
             return ['success' => false, 'http' => 422, 'message' => "This transaction has already been {$transaction->status}."];
         }
 
+        // The customer gets their cash back from the drawer open now.
+        $drawerSession = null;
+        if (CashDrawerService::paidInCash($transaction)) {
+            $drawer = $this->drawers->readyForSale($device);
+            if (!$drawer['success']) {
+                return $drawer;
+            }
+            $drawerSession = $drawer['session'];
+        }
+
         $approval = $this->approvals->approve($device, $managerUuid, $pin, 'voids');
         if (!$approval['success']) {
             return $approval;
         }
         $managerUser = $approval['user'];
 
-        DB::transaction(function () use ($transaction, $device, $managerUser, $reason) {
+        DB::transaction(function () use ($transaction, $device, $managerUser, $reason, $drawerSession) {
             $actorRole = $managerUser->roleName() ?: 'Manager';
             $voidNote = "Voided by {$managerUser->firstname} {$managerUser->lastname} ({$actorRole})";
             if (!empty($reason)) {
@@ -990,6 +1023,10 @@ class PosDeviceService
                 }
 
                 $this->sales->saveServing($serving);
+            }
+
+            if ($drawerSession) {
+                $this->drawers->recordRefund($drawerSession, $device, $transaction, (float) $transaction->total_amount, $managerUser, $reason);
             }
         });
 

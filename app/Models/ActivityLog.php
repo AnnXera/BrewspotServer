@@ -65,6 +65,11 @@ class ActivityLog extends Model
     public const POS_LOCK   = 'pos.lock';
     public const POS_DEVICE_REGISTERED = 'pos.device_registered'; // an owner/manager set up a device as a register
     public const POS_DEVICE_REMOVED    = 'pos.device_removed';    // removed from the dashboard
+    public const POS_DRAWER_OPENED   = 'pos.drawer_opened';   // cash drawer opened with starting cash
+    public const POS_DRAWER_CLOSED   = 'pos.drawer_closed';   // drawer counted and closed (handover or end of day)
+    public const POS_CASH_IN         = 'pos.cash_in';         // cash added to the drawer
+    public const POS_CASH_OUT        = 'pos.cash_out';        // cash taken out, manager approved
+    public const POS_DRAWER_SETTINGS = 'pos.drawer_settings'; // handover count switched on or off
 
     public const SERVING_CREATED        = 'serving.created';
     public const SERVING_UPDATED        = 'serving.updated';
