@@ -988,6 +988,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $sale = $this->api('POST', '/api/pos/device/checkout', $device, [
             'items' => [['uuid' => $item->uuid, 'quantity' => 1]], 'payment_method' => 'cash', 'amount_tendered' => 200,
@@ -1015,6 +1016,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $sale = $this->api('POST', '/api/pos/device/checkout', $device, [
             'items' => [['uuid' => $item->uuid, 'quantity' => 1]], 'payment_method' => 'cash', 'amount_tendered' => 200,
@@ -1036,6 +1038,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         // PWD with a made-up amount: the server charges 20% of 240, not 200.
         $pwd = $this->api('POST', '/api/pos/device/checkout', $device, [
@@ -1066,6 +1069,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $sale = $this->api('POST', '/api/pos/device/checkout', $device, [
             'items' => [['uuid' => $item->uuid, 'quantity' => 1]], 'payment_method' => 'cash', 'amount_tendered' => 200,
@@ -1095,6 +1099,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $sale = $this->api('POST', '/api/pos/device/checkout', $device, [
             'items' => [['uuid' => $latte->uuid, 'quantity' => 2], ['uuid' => $bagel->uuid, 'quantity' => 1]],
@@ -1210,6 +1215,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $sale = $this->api('POST', '/api/pos/device/checkout', $device, [
             'items' => [['uuid' => $item->uuid, 'quantity' => 1]], 'payment_method' => 'cash', 'amount_tendered' => 200,
@@ -1260,6 +1266,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $this->api('POST', '/api/pos/device/checkout', $device, [
             'items'           => [['uuid' => $item->uuid, 'quantity' => 2]],
@@ -1290,6 +1297,7 @@ class StaffAndPosTest extends TestCase
 
         $device = $this->registerDevice($this->owner, $this->mainBranch);
         $this->api('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->openDrawer($device);
 
         $items = collect($this->api('GET', '/api/pos/device/menu', $device)->assertOk()->json('items'))->keyBy('menu_name');
         $this->assertFalse($items['Latte']['sold_out']);
@@ -1310,6 +1318,12 @@ class StaffAndPosTest extends TestCase
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    /** Sales need an open cash drawer on the register. */
+    private function openDrawer(string $device, float $float = 1000): void
+    {
+        $this->api('POST', '/api/pos/device/cash-drawer/open', $device, ['opening_float' => $float])->assertCreated();
+    }
 
     private function api(string $method, string $uri, string $token, array $data = []): TestResponse
     {

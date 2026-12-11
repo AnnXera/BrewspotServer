@@ -51,6 +51,7 @@ class Transaction extends Model
         'receipt_number',
         'branch_id',
         'staff_id',
+        'cash_drawer_session_id', // drawer the sale was rung up in
         'total_amount',
         'refunded_amount', // running money refunded, item by item
         'discount_type',

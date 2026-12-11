@@ -59,6 +59,18 @@ class ActivityLogService
         $this->forDevice($device, $assignment, ActivityLog::POS_LOCK, $description, ['reason' => $reason]);
     }
 
+    /** Cash drawer events on the register, by whoever was counting or signed in. */
+    public function cashDrawer(PosDevice $device, CafeStaff $assignment, string $action, string $description, array $meta = []): void
+    {
+        $this->forDevice($device, $assignment, $action, $description, ['device' => ['uuid' => $device->uuid, 'name' => $device->name], ...$meta]);
+    }
+
+    /** A branch setting for the register changed from the dashboard. */
+    public function posSettings(User $actor, CafeBranch $branch, string $action, string $description, array $meta = []): void
+    {
+        $this->forBranch($actor, $branch, ActivityLog::CATEGORY_POS, $action, $description, $meta);
+    }
+
     /**
      * A register set up on a device, or removed from the dashboard, by an owner or
      * manager. Logged under the register category with the device attached.

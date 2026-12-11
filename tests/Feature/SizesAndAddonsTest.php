@@ -447,6 +447,7 @@ class SizesAndAddonsTest extends TestCase
             ->json('device_token');
 
         $this->deviceApi('POST', "/api/pos/device/staff/{$this->cashier->uuid}/unlock", $device, ['pin' => '123456'])->assertOk();
+        $this->deviceApi('POST', '/api/pos/device/cash-drawer/open', $device, ['opening_float' => 1000])->assertCreated();
 
         return $device;
     }

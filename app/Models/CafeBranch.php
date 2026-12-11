@@ -29,6 +29,11 @@ class CafeBranch extends Model
         'address',
         'branch_type',
         'status',
+        'cash_count_on_handover', // count the register's drawer when another cashier takes over
+    ];
+
+    protected $casts = [
+        'cash_count_on_handover' => 'boolean',
     ];
 
     /**

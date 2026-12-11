@@ -27,6 +27,7 @@ use App\Http\Controllers\BranchStaffController;
 use App\Http\Controllers\ManagerAccountController;
 use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\PosDeviceController;
+use App\Http\Controllers\CashDrawerController;
 use App\Http\Controllers\PosFloorPlanController;
 use App\Http\Controllers\FloorPlanController;
 use App\Http\Controllers\ReservationController;
@@ -61,6 +62,12 @@ $branchScopedRoutes = function () {
     Route::middleware('plan.feature:pos_system')->group(function () {
         Route::get('/pos-devices', [PosDeviceController::class, 'index']);
         Route::delete('/pos-devices/{deviceUuid}', [PosDeviceController::class, 'destroy']);
+
+        // Cash drawers: each register's counts and differences, and the handover setting
+        Route::get('/cash-drawers', [CashDrawerController::class, 'index']);
+        Route::put('/cash-drawers/settings', [CashDrawerController::class, 'updateSettings']); // before {sessionUuid}
+        Route::get('/cash-drawers/today', [CashDrawerController::class, 'today']); // before {sessionUuid}
+        Route::get('/cash-drawers/{sessionUuid}', [CashDrawerController::class, 'show']);
     });
 
     // Today's servings (current day only, app timezone)
@@ -188,6 +195,7 @@ Route::middleware('auth:sanctum')->group(function () use ($branchScopedRoutes) {
         Route::get('/profile', [OwnerProfileController::class, 'profile']);
         Route::post('/welcome/dismiss', [OwnerProfileController::class, 'dismissWelcome']); // first-login welcome modal seen
         Route::get('/dashboard-stats', [\App\Http\Controllers\OwnerDashboardController::class, 'stats'])->middleware('subscription.active'); // totals + income series, all branches; needs a running subscription
+        Route::get('/cash-drawers/summary', [CashDrawerController::class, 'ownerSummary'])->middleware(['subscription.active', 'plan.feature:pos_system']); // cash on hand per branch, today's cash out and differences
         Route::get('/cafes', [OwnerProfileController::class, 'cafes']);
         Route::get('/low-stock-threshold', [OwnerProfileController::class, 'lowStockThreshold']);
         Route::put('/low-stock-threshold', [OwnerProfileController::class, 'updateLowStockThreshold']);
@@ -245,6 +253,7 @@ Route::middleware('auth:sanctum')->group(function () use ($branchScopedRoutes) {
             Route::get('/menu', [\App\Http\Controllers\OwnerAnalyticsController::class, 'menu']);
             Route::get('/branches', [\App\Http\Controllers\OwnerAnalyticsController::class, 'branches']);
             Route::get('/operations', [\App\Http\Controllers\OwnerAnalyticsController::class, 'operations']);
+            Route::get('/cash', [CashDrawerController::class, 'ownerAnalytics'])->middleware('plan.feature:pos_system'); // cash in, out and counted over the range
         });
 
         // Feature-Gated: Menu Management. Owners can still view the menu without the feature or
@@ -314,6 +323,12 @@ Route::middleware('auth:sanctum')->group(function () use ($branchScopedRoutes) {
             Route::get('/', [PosDeviceController::class, 'current']); // includes opening-hours status
             Route::delete('/', [PosDeviceController::class, 'unregister']);
             Route::post('/lock', [PosDeviceController::class, 'lock']);
+
+            // Cash drawer state and closing also work after closing time: nobody is signed in
+            // then, so whoever counts gives their own name and PIN.
+            Route::get('/cash-drawer', [CashDrawerController::class, 'state']);
+            Route::get('/approving-managers', [PosDeviceController::class, 'approvingManagers']); // also for approving an after-hours count
+            Route::post('/cash-drawer/close', [CashDrawerController::class, 'close'])->middleware('throttle:pos-unlock')->name('pos.cash-drawer.close');
         });
 
         // Everything else only during the cafe's opening hours (pos.open).
@@ -327,9 +342,11 @@ Route::middleware('auth:sanctum')->group(function () use ($branchScopedRoutes) {
             Route::post('/spoilage', [SpoilageController::class, 'deviceStore'])->middleware('throttle:pos-unlock'); // manager PIN
             Route::get('/transactions', [PosDeviceController::class, 'transactions']);
             Route::get('/transactions/{transactionUuid}', [PosDeviceController::class, 'transaction']);
-            Route::get('/approving-managers', [PosDeviceController::class, 'approvingManagers']);
             Route::post('/transactions/{transactionUuid}/refund', [PosDeviceController::class, 'refund'])->middleware('throttle:pos-unlock');
             Route::post('/transactions/{transactionUuid}/void', [PosDeviceController::class, 'void'])->middleware('throttle:pos-unlock');
+            Route::post('/cash-drawer/open', [CashDrawerController::class, 'open'])->name('pos.cash-drawer.open');
+            Route::post('/cash-drawer/take-over', [CashDrawerController::class, 'takeOver'])->middleware('throttle:pos-unlock')->name('pos.cash-drawer.take-over');
+            Route::post('/cash-drawer/movements', [CashDrawerController::class, 'movement'])->middleware('throttle:pos-unlock')->name('pos.cash-drawer.movements'); // manager PIN for cash out
         });
 
         // Floor plan on the register: needs the cafe's `reservations` feature and an unlocked register.
